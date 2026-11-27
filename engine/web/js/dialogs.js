@@ -234,6 +234,11 @@ CR.openExport = function (forced) {
     st.busy = true;
     draw();
     try {
+      if (spec.texts.length) {
+        if (st.msgEl) st.msgEl.textContent = '자막 그리는 중…';
+        const [TW, TH] = CR.outSize(st.preset);
+        spec.texts = await CR.capImages(spec.texts, TW, TH);
+      }
       const r = await CR.native('export', { spec });
       st.job = r.id;
       const s = await CR.watchJob(r.id, (p) => {
@@ -339,7 +344,7 @@ CR.openCaptions = function () {
           const put = (replace) => {
             CR.edit('자동 자막 넣기', () => {
               if (replace) CR.P.texts = CR.P.texts.filter((x) => x.kind !== 'caption');
-              st.lines.forEach((l) => { if (l.text.trim()) CR.P.texts.push({ id: 't' + CR.uid(), kind: 'caption', text: l.text.trim(), start: l.start, end: l.end, pos: 'bottom', size: 'm', box: true }); });
+              st.lines.forEach((l) => { if (l.text.trim()) CR.P.texts.push(Object.assign({ id: 't' + CR.uid(), kind: 'caption', text: l.text.trim(), start: l.start, end: l.end }, CR.capStyleFor('caption'))); });
             });
             close();
             CR.toast('자막 ' + st.lines.length + '줄을 넣었어요', { action: CR.undo });
@@ -379,7 +384,7 @@ CR.openCaptions = function () {
 // ---------------------------------------------------------------- 설정
 
 CR.SHORTCUTS = [
-  ['재생 · 멈춤', 'Space'], ['재생 위치에서 자르기', '⌘B'], ['선택한 것 지우기', '⌫'], ['되돌리기 · 다시 하기', '⌘Z · ⇧⌘Z'],
+  ['재생 · 멈춤', 'Space'], ['재생 위치에서 자르기', '⌘B'], ['선택한 것 지우기', '⌫'], ['처음 화면으로 (고른 것이 없을 때)', '⌫ · ⌘['], ['되돌리기 · 다시 하기', '⌘Z · ⇧⌘Z'],
   ['한 장면 앞 · 뒤로', '← →'], ['1초 앞 · 뒤로', '⇧← ⇧→'], ['처음 · 끝으로', 'Home · End'], ['5초 뒤로 · 멈춤 · 재생', 'J · K · L'],
   ['타임라인 확대 · 축소', '⌘+ · ⌘−'], ['전체 편집 · 컷 편집만', '⌘1 · ⌘2'],
   ['가져오기', '⌘I'], ['내보내기', '⌘E'], ['새 프로젝트', '⌘N'], ['처음 화면', '⌘O'], ['저장', '⌘S'], ['설정', '⌘,'],

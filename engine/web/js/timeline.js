@@ -216,8 +216,8 @@ CR.renderTimeline = function (host) {
   P.texts.slice().sort((a, b) => a.start - b.start).forEach((x) => {
     const isSel = sel && sel.type === 'text' && sel.id === x.id;
     const blk = h('div', { class: 'tblock' + (x.kind === 'title' ? ' title' : '') + (isSel ? ' sel' : ''),
-      style: { left: X(x.start) + 'px', width: Math.max(6, X(x.end - x.start)) + 'px' }, title: x.text },
-      x.text, h('div', { class: 'h l' }), h('div', { class: 'h r' }));
+      style: { left: X(x.start) + 'px', width: Math.max(6, X(x.end - x.start)) + 'px' }, title: CR.capPlain(x.text) },
+      CR.capPlain(x.text), h('div', { class: 'h l' }), h('div', { class: 'h r' }));
     blk.addEventListener('pointerdown', (e) => {
       CR.select('text', x.id);
       const side = e.target.classList.contains('l') ? 'l' : e.target.classList.contains('r') ? 'r' : '';

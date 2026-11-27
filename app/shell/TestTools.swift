@@ -53,6 +53,17 @@ enum TestTools {
                   let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: a[2]) as CFURL, "public.png" as CFString, 1, nil) else { return 1 }
             CGImageDestinationAddImage(dest, img, nil)
             return CGImageDestinationFinalize(dest) ? 0 : 1
+        case "--test-pixel":
+            // PNG 한 점의 색 (1.6.0 자막 그림 시험): r g b
+            guard a.count >= 3, let x = Int(a[1]), let y = Int(a[2]),
+                  let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: a[0]) as CFURL, nil),
+                  let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return 2 }
+            var px = [UInt8](repeating: 0, count: 4)
+            guard let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return 1 }
+            ctx.draw(img, in: CGRect(x: -CGFloat(x), y: -CGFloat(img.height - 1 - y), width: CGFloat(img.width), height: CGFloat(img.height)))
+            print("\(px[0]) \(px[1]) \(px[2])")
+            return 0
         case "--test-photos":
             // 시험 사진: 번호가 적힌 색 사진 n장 (3장마다 세로 사진 1장), JPG · PNG 섞어서
             guard a.count >= 2, let n = Int(a[1]) else { return 2 }

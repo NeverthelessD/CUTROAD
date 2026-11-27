@@ -11,6 +11,7 @@ package main
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"embed"
 	"encoding/hex"
 	"encoding/json"
@@ -113,6 +114,7 @@ func main() {
 	app.loadSettings()
 	if home, err := os.UserHomeDir(); err == nil {
 		go cleanupPartLeftovers(app.settings.ExportDir, defaultExportDir(home))
+		go cleanupTextImages(filepath.Join(app.support, "cache", "text"))
 	}
 	touch()
 	app.upd = NewUpdater(support)
@@ -428,6 +430,30 @@ func (a *App) routes() http.Handler {
 		writeJSON(w, map[string]any{"ok": true, "path": in.Path})
 	})
 
+	// 자막 디자인 그림(PNG, 화면이 canvas 로 그린 것) — 내보내기 때 맥/Windows 가 이 파일을 영상에 얹어요 (1.6.0)
+	api("/api/textimg", func(w http.ResponseWriter, r *http.Request) {
+		b, err := io.ReadAll(io.LimitReader(r.Body, 40<<20))
+		if err != nil || len(b) < 8 || string(b[:8]) != "\x89PNG\r\n\x1a\n" {
+			jsonError(w, 400, "자막 그림이 올바르지 않아요")
+			return
+		}
+		dir := filepath.Join(a.support, "cache", "text")
+		os.MkdirAll(dir, 0o755)
+		sum := sha256.Sum256(b)
+		p := filepath.Join(dir, hex.EncodeToString(sum[:12])+".png")
+		if _, err := os.Stat(p); err != nil {
+			tmp := p + ".tmp"
+			if err := os.WriteFile(tmp, b, 0o644); err != nil || os.Rename(tmp, p) != nil {
+				jsonError(w, 500, "자막 그림을 저장하지 못했어요")
+				return
+			}
+		} else {
+			now := time.Now()
+			os.Chtimes(p, now, now)
+		}
+		writeJSON(w, map[string]any{"ok": true, "path": p})
+	})
+
 	api("/api/update/check", func(w http.ResponseWriter, r *http.Request) {
 		a.upd.Check(true)
 		writeJSON(w, a.upd.State())
@@ -694,6 +720,20 @@ func cleanupPartLeftovers(dirs ...string) {
 					log.Printf("남은 임시 사본 지움: %s (%dMB)", e.Name(), info.Size()/1_000_000)
 				}
 			}
+		}
+	}
+}
+
+// cleanupTextImages: 30일 넘게 쓰지 않은 자막 그림(cache/text)을 지워요 (내보낼 때마다 다시 만들어요)
+func cleanupTextImages(dir string) {
+	defer recoverLog("cleanupTextImages")
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) > 30*24*time.Hour {
+			os.Remove(filepath.Join(dir, e.Name()))
 		}
 	}
 }

@@ -21,7 +21,12 @@ CR.normalize = function (p) {
     if (c.trans === undefined) c.trans = null;
   });
   p.audio.forEach((a) => { a.volume = a.volume === undefined ? 0.6 : a.volume; a.fadeIn = a.fadeIn || 0; a.fadeOut = a.fadeOut || 0; });
-  p.texts.forEach((x) => { x.pos = x.pos || 'bottom'; x.size = x.size || 'm'; if (x.box === undefined) x.box = x.kind !== 'title'; });
+  p.texts.forEach((x) => {
+    x.pos = x.pos || 'bottom'; x.size = x.size || 'm'; if (x.box === undefined) x.box = x.kind !== 'title';
+    // 1.6.0 자막 디자인: 예전 글자는 상자 있음 = 기본 상자, 없음 = 영화 자막
+    if (!x.design) x.design = x.box === false ? 'cinema' : 'basic';
+    x.color = x.color | 0; x.anim = x.anim || 'none'; x.label = x.label || '';
+  });
   p.bgBlur = !!p.bgBlur; p.photoFrame = !!p.photoFrame;
   p.beatFx = Object.assign({ pulse: false, flash: false, shake: false }, p.beatFx || {});
   return p;
@@ -313,12 +318,24 @@ CR.addBGM = function (m, start) {
   return a;
 };
 
+/** 새 글자의 디자인: 이 프로젝트에서 마지막으로 고른(또는 '모든 자막에 적용'한) 모양을 이어 써요 */
+CR.capStyleFor = function (kind) {
+  const st = (CR.P && CR.P.capStyle && CR.P.capStyle[kind]) || null;
+  const base = kind === 'title' ? { design: 'cinema', color: 0, anim: 'none', label: '', pos: 'center', size: 'l' }
+    : { design: 'basic', color: 0, anim: 'none', label: '', pos: 'bottom', size: 'm' };
+  const o = Object.assign(base, st || {});
+  o.box = o.design !== 'cinema';
+  return o;
+};
+CR.STYLE_KEYS = ['design', 'color', 'anim', 'label', 'pos', 'size'];
+
 CR.addText = function (kind, start, text) {
   const total = CR.total();
   start = CR.clamp(start, 0, Math.max(0, total - 0.5));
   const x = { id: 't' + CR.uid(), kind, text: text || (kind === 'title' ? '제목을 입력하세요' : '자막을 입력하세요'),
     start: CR.round(start, 2), end: CR.round(Math.min(Math.max(total, start + 0.5), start + 3), 2),
     pos: kind === 'title' ? 'center' : 'bottom', size: kind === 'title' ? 'l' : 'm', box: kind !== 'title' };
+  Object.assign(x, CR.capStyleFor(kind));
   CR.P.texts.push(x);
   return x;
 };
@@ -501,7 +518,7 @@ CR.spec = function (opt) {
   const audio = opt.plain ? [] : P.audio.map((a) => ({ path: path(a.mediaId), start: a.start, in: a.in, out: a.out, volume: a.volume, fadeIn: a.fadeIn, fadeOut: a.fadeOut, keep: !!a.keep }));
   let texts = opt.plain ? [] : P.texts.slice();
   if (opt.captions === 'none' || opt.captions === 'srt') texts = texts.filter((x) => x.kind !== 'caption');
-  const out = { clips, audio, texts: texts.map((x) => ({ text: x.text, start: x.start, end: x.end, pos: x.pos, size: x.size, box: x.box })),
+  const out = { clips, audio, texts: texts.map((x) => ({ text: x.text, start: x.start, end: x.end, pos: x.pos, size: x.size, box: x.box, design: CR.capDesignOf(x), color: x.color | 0, label: x.label || '', anim: x.anim || 'none' })),
     aspect: P.aspect, fit: P.fit, bgBlur: !opt.plain && P.bgBlur, photoFrame: !opt.plain && P.photoFrame };
   if (!opt.plain && P.audioComp && CR.AUDIO_COMP[P.audioComp]) out.audioComp = Object.assign({ mode: P.audioComp }, CR.AUDIO_COMP[P.audioComp]);
   const fx = P.beatFx || {};
@@ -519,7 +536,7 @@ CR.srt = function () {
     return String(h2).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') + ',' + String(r).padStart(3, '0');
   };
   return CR.P.texts.filter((x) => x.kind === 'caption').sort((a, b) => a.start - b.start)
-    .map((x, i) => (i + 1) + '\n' + tc(x.start) + ' --> ' + tc(x.end) + '\n' + x.text + '\n').join('\n');
+    .map((x, i) => (i + 1) + '\n' + tc(x.start) + ' --> ' + tc(x.end) + '\n' + CR.capPlain(x.text) + '\n').join('\n');
 };
 
 // ---------------------------------------------------------------- 효과 (Render.swift 의 Effects 와 같은 값)

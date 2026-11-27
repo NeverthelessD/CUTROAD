@@ -10,6 +10,9 @@ Same Dock-app pattern as MSROAD (road-mac-app skill): Swift shell (`app/shell/*.
 probe/thumbnails/waveform (`Media.swift`), timeline → composition + custom compositor (`Render.swift`), MP4/GIF/passthrough export
 (`Export.swift`), auto captions (`Captions.swift`). The page talks to it via `window.webkit.messageHandlers.cutroad` (see `Bridge` in main.swift).
 Timing math must stay identical in `Render.swift` (`Plan.timing`) and `engine/web/js/model.js` (`CR.timing`).
+**Caption designs (1.6.0):** all caption/title drawing lives in `engine/web/js/capstyle.js` (canvas, 30 designs). Preview uses that canvas; export sends
+a PNG per text (`/api/textimg`) + position fractions + `anim`; `Render.swift` (TextArt.picture/TextAnim) and `text.go` (loadTextImage/textAnim) only place it.
+`CR.textAnim` = `TextAnim` = `textAnim` (same formulas).
 
 The app can only be built on a Mac: pushing changes under app/, engine/ or VERSION triggers `.github/workflows/build-mac.yml`, which builds,
 ad-hoc signs, runs real-Mac smoke tests (incl. real exports) and force-pushes results to the `ci-results` branch (read results via git:

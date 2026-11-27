@@ -43,6 +43,7 @@ addEventListener('keydown', (e) => {
   if (CR.modalOpen()) return;
   const tag = (e.target && e.target.tagName) || '';
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (e.isComposing || (e.target && e.target.isContentEditable)) return;
   const cmd = e.metaKey || e.ctrlKey;
   const k = e.key;
   const native = CR.hasNative; // 앱 안에서는 메뉴가 처리하는 단축키(⌘N · ⌘O · ⌘I · ⌘E · ⌘, · ⌘1 · ⌘2)는 메뉴에 맡겨요
@@ -53,6 +54,9 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (!CR.P) return;
+  // ⌫ = 뒤로 가기 (ROAD 앱 공통, 1.6.0): 고른 것이 있으면 지우기가 먼저, 없으면 처음 화면으로. ⌘[ 도 같아요
+  if (cmd && k === '[') { stop(); CR.goHome(); return; }
+  if (k === 'Backspace' && !cmd && !CR.S.sel && !document.querySelector('.menu')) { stop(); CR.goHome(); return; }
   const fstep = 1 / ((CR.P && CR.kept()[0] && CR.media(CR.kept()[0].mediaId) && CR.media(CR.kept()[0].mediaId).fps) || 30);
   if (cmd && (k === 'z' || k === 'Z')) { stop(); if (e.shiftKey) CR.redo(); else CR.undo(); return; }
   if (cmd && k === 'y') { stop(); CR.redo(); return; }

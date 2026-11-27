@@ -104,6 +104,23 @@ PY
 "$BIN" --test-probe "$M/out/용량 작게.mp4" > "$OUT/probe-size.json"; cat "$OUT/probe-size.json"
 check "X5d 용량 선택 · 소리 고르게 내보내기 (1280×720 · 소리 있음)" bash -c "test $ES = 0 && grep -q '\"width\":1280' '$OUT/probe-size.json' && grep -q '\"hasAudio\":true' '$OUT/probe-size.json'"
 
+# 1.6.0: 자막 디자인 그림(화면이 그린 PNG)을 비율 위치에 얹기 + 나타나기(타자) — 파랑 꼬리표 바
+python3 - "$SPEC" "$ROOT/scripts/testdata/cap-tagbar-1080.png" > "$M/spec-cap.json" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))
+s["texts"] = [{"text": "*오늘* *진짜* 맛있는 집 찾았어요", "start": 1, "end": 6, "pos": "bottom", "size": "m", "box": True, "design": "tagbar", "color": 1,
+               "label": "오늘의 맛집", "anim": "type", "chars": 12, "img": sys.argv[2],
+               "fx": 0.24114583333333334, "fy": 0.7379629629629629, "fw": 0.5182291666666666, "fh": 0.2462962962962963}]
+s["out"]["name"] = "자막 디자인"; s["out"]["preset"] = "hd"; print(json.dumps(s, ensure_ascii=False))
+PY
+"$BIN" --test-export "$M/spec-cap.json" > "$OUT/export-cap.json" 2>&1; EC=$?; cat "$OUT/export-cap.json"
+"$BIN" --test-frame "$M/out/자막 디자인.mp4" 3 "$OUT/frame-capdesign.png"
+"$BIN" --test-frame "$M/out/자막 디자인.mp4" 1.05 "$OUT/frame-capdesign-type.png"
+PX=$("$BIN" --test-pixel "$OUT/frame-capdesign.png" 563 961 2>/dev/null); echo "자막 바 색: $PX"
+check "X5e 자막 디자인 그림이 제자리에 (파랑 바, 색 ${PX:-?})" python3 -c "import sys; r,g,b=map(int,'${PX:-0 0 0}'.split()); sys.exit(0 if b > r + 60 and b > g + 30 else 1)"
+PX2=$("$BIN" --test-pixel "$OUT/frame-capdesign-type.png" 1400 961 2>/dev/null); echo "타자 시작 직후 오른쪽: $PX2"
+check "X5f 나타나기 '타자' — 처음엔 오른쪽이 아직 안 보임 (${PX2:-?})" python3 -c "import sys; r,g,b=map(int,'${PX2:-0 0 255}'.split()); sys.exit(0 if not (b > r + 60 and b > g + 30) else 1)"
+
 echo "▶ Z. 용량 줄이기"
 mkdir -p "$M/z"
 cp "$M/바다.mov" "$M/z/바다.mov"; cp "$M/세로.mp4" "$M/z/세로.mp4"

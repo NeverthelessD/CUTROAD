@@ -117,10 +117,8 @@ svg.i { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor;
 .stage .vign { position: absolute; inset: 0; display: none; background: radial-gradient(circle farthest-corner at 50% 50%, transparent 45%, rgba(0,0,0,.6) 100%); }
 .stage .flashfx { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 4; }
 .stage .txtlayer { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
-.stage .txt { position: absolute; left: 50%; transform: translateX(-50%); max-width: 86%; text-align: center; color: #fff;
-  font-family: 'Apple SD Gothic Neo', var(--font); font-weight: 700; line-height: 1.18; white-space: pre-wrap; word-break: keep-all; pointer-events: none; }
-.stage .txt.box { background: rgba(0,0,0,.62); }
-.stage .txt.shadow { text-shadow: 0 1px 4px rgba(0,0,0,.95), 0 0 2px rgba(0,0,0,.8); }
+.stage .txt { position: absolute; transform-origin: 50% 50%; pointer-events: none; }
+.stage .txt canvas { display: block; width: 100%; height: 100%; }
 .stage .empty { z-index: 6; position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; align-items: center; justify-content: center; color: #9aa0ab; font-size: 13px; text-align: center; }
 .stage .missing { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: #ffb4a0; font-size: 13px; }
 .transport { height: 54px; flex: none; display: flex; align-items: center; padding: 0 18px; gap: 12px; }
@@ -480,3 +478,21 @@ select.pick { appearance: none; -webkit-appearance: none; padding-right: 30px; b
 .sizeopt { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sizeopt .num { flex: 0 0 auto; min-width: 150px; gap: 8px; }
 .sizeopt .check { margin-left: auto; font-size: 13px; }
+
+/* 자막 디자인 고르기 (1.6.0) */
+.capgrid { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.capt { position: relative; border-radius: 9px; border: 2px solid transparent; background: var(--field); overflow: hidden; }
+.capt.on { border-color: var(--accent); }
+.capt .pick { display: block; height: auto; width: 100%; padding: 0; border: 0; background: transparent; text-align: left; }
+.capt .pick img { display: block; width: 100%; aspect-ratio: 16 / 9; }
+.capt .pick span { display: block; padding: 4px 7px 5px; font-size: 11px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.capt.on .pick span { color: var(--text); font-weight: 600; }
+.capt .del { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; font-size: 14px; line-height: 1; }
+.capsw { display: flex; gap: 10px; }
+.capsw button { width: 28px; height: 28px; border-radius: 50%; border: 0; padding: 0; box-shadow: 0 0 0 1px var(--line2); }
+.capsw button.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); }
+.emrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.emrow small { color: var(--dim); font-size: 11px; }
+.btn.mini { height: 26px; padding: 0 9px; font-size: 11.5px; border-radius: 7px; }
+.seg.small button { padding: 0 6px; font-size: 11.5px; }
+.actions.two .btn { flex: 1; }

@@ -376,8 +376,7 @@ func (r *renderer) frameAt(t float64) (*image.RGBA, error) {
 	}
 	for i, x := range p.texts {
 		if t >= x.start && t < x.end && r.texts[i] != nil {
-			ta := r.texts[i]
-			drawOver(out, ta.img, float64(ta.x), float64(ta.y), identity, 1)
+			drawTextArt(out, r.texts[i], textAnim(x.anim, t-x.start, x.chars), r.H)
 		}
 	}
 	return out, nil

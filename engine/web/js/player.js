@@ -474,31 +474,39 @@ CR.Player = {
     });
   },
 
-  /** 글자: TextArt(Render.swift) 와 같은 비율 */
+  /** 글자: 자막 디자인(capstyle.js)이 그린 그림을 그대로 얹어요 — 내보내기와 같은 그림 · 같은 나타나기 */
+  capCache: new Map(),
   texts(t) {
     if (!this.txtLayer) return;
     const list = CR.quick() ? [] : CR.P.texts.filter((x) => t >= x.start && t < x.end);
     const els = Array.from(this.txtLayer.children);
-    while (els.length < list.length) { const d = document.createElement('div'); this.txtLayer.appendChild(d); els.push(d); }
+    while (els.length < list.length) { const d = document.createElement('div'); d.className = 'txt'; this.txtLayer.appendChild(d); els.push(d); }
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = Math.max(2, Math.round(this.W * dpr)), H = Math.max(2, Math.round(this.H * dpr));
     els.forEach((d, k) => {
       const x = list[k];
       if (!x) { d.style.display = 'none'; return; }
-      const base = Math.min(this.W, this.H);
-      const fs = Math.max(6, base * (x.size === 's' ? 0.045 : x.size === 'l' ? 0.085 : 0.06));
-      d.className = 'txt ' + (x.box ? 'box' : 'shadow');
+      if (!this.fontHook) {
+        this.fontHook = true; this.fontGen = 0;
+        document.fonts.addEventListener('loadingdone', () => { this.fontGen++; if (CR.P) this.texts(CR.S.t); });
+      }
+      const key = JSON.stringify([x.text, x.design, x.color, x.size, x.pos, x.label, x.box, W, H, this.fontGen]);
+      let c = this.capCache.get(x.id);
+      if (!c || c.key !== key) {
+        c = { key, r: CR.capRender(x, W, H) };
+        this.capCache.set(x.id, c);
+        if (this.capCache.size > 200) this.capCache.delete(this.capCache.keys().next().value);
+        CR.capFontsReady([x]);  // 글꼴이 늦게 오면 아래 loadingdone 에서 다시 그려요
+      }
+      const r = c.r;
+      if (d.firstChild !== r.canvas) { d.textContent = ''; d.appendChild(r.canvas); }
+      const A = CR.textAnim(x.anim || 'none', t - x.start, CR.capChars(x));
       d.style.display = 'block';
-      d.style.fontSize = fs + 'px';
-      d.style.padding = (x.box ? fs * 0.28 : fs * 0.2) + 'px ' + (x.box ? fs * 0.5 : fs * 0.3) + 'px';
-      d.style.borderRadius = (fs * 0.28) + 'px';
-      const margin = this.H * 0.07;
-      d.style.top = d.style.bottom = d.style.left = d.style.right = '';
-      d.style.transform = 'translateX(-50%)';
-      if (x.pos === 'top') d.style.top = margin + 'px';
-      else if (x.pos === 'center') { d.style.top = '50%'; d.style.transform = 'translate(-50%, -50%)'; }
-      else if (x.pos === 'br') { d.style.bottom = (margin * 0.6) + 'px'; d.style.left = 'auto'; d.style.right = (this.W * 0.04) + 'px'; d.style.transform = 'none'; }
-      else d.style.bottom = margin + 'px';
-      if (x.pos !== 'br') d.style.left = '50%';
-      if (d.textContent !== x.text) d.textContent = x.text;
+      d.style.left = (r.x / dpr) + 'px'; d.style.top = (r.y / dpr) + 'px';
+      d.style.width = (r.w / dpr) + 'px'; d.style.height = (r.h / dpr) + 'px';
+      d.style.opacity = String(A.a);
+      d.style.transform = 'translateY(' + (A.dy * this.H) + 'px) scale(' + A.s + ')';
+      d.style.clipPath = A.wipe < 1 ? 'inset(0 ' + ((1 - A.wipe) * 100) + '% 0 0)' : '';
     });
   },
 

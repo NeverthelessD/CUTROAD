@@ -11,6 +11,7 @@ import AppKit
 import AVFoundation
 import CoreImage
 import CoreText
+import ImageIO
 
 struct RenderError: LocalizedError {
     let message: String
@@ -102,8 +103,17 @@ struct TextSpec {
     let pos: String           // top | center | bottom | br(오른쪽 아래 구석)
     let size: String
     let box: Bool
+    // 1.6.0 자막 디자인: 화면(capstyle.js)이 그린 PNG · 화면 안 위치(비율, 왼쪽 위 기준) · 나타나기
+    let img: String
+    let fx: Double, fy: Double, fw: Double, fh: Double
+    let anim: String
+    let chars: Int
     init(_ d: [String: Any]) {
         text = str(d, "text", "")
+        img = str(d, "img", "")
+        fx = num(d, "fx", 0); fy = num(d, "fy", 0); fw = num(d, "fw", 0); fh = num(d, "fh", 0)
+        anim = str(d, "anim", "none")
+        chars = Int(num(d, "chars", 10))
         start = max(0, num(d, "start", 0))
         end = max(start, num(d, "end", start + 2))
         pos = str(d, "pos", "bottom")
@@ -403,7 +413,7 @@ final class RenderShared {
     func textImage(_ i: Int) -> CIImage? {
         lock.lock(); defer { lock.unlock() }
         if let c = cache[i] { return c }
-        let img = TextArt.make(texts[i], renderSize: renderSize)
+        let img = TextArt.picture(texts[i], renderSize: renderSize) ?? TextArt.make(texts[i], renderSize: renderSize)
         if let img = img { cache[i] = img }
         return img
     }
@@ -599,7 +609,18 @@ final class Compositor: NSObject, AVVideoCompositing {
             if fx.white > 0.001 { out = Effects.alpha(white, CGFloat(fx.white)).composited(over: out) }
         }
         for (i, x) in sh.texts.enumerated() where t >= x.start && t < x.end {
-            if let img = sh.textImage(i) { out = img.composited(over: out) }
+            guard var img = sh.textImage(i) else { continue }
+            let A = TextAnim.at(x.anim, t - x.start, x.chars)
+            if A.a <= 0.001 || A.wipe <= 0 || A.s <= 0 { continue }
+            let e = img.extent
+            if A.wipe < 1 { img = img.cropped(to: CGRect(x: e.minX, y: e.minY, width: e.width * CGFloat(A.wipe), height: e.height)) }
+            if A.s != 1 || A.dy != 0 {
+                let cx = e.midX, cy = e.midY
+                img = img.transformed(by: CGAffineTransform(translationX: cx, y: cy - CGFloat(A.dy) * R.height)
+                    .scaledBy(x: CGFloat(A.s), y: CGFloat(A.s)).translatedBy(x: -cx, y: -cy))
+            }
+            if A.a < 1 { img = Effects.alpha(img, CGFloat(A.a)) }
+            out = img.composited(over: out)
         }
         return out.cropped(to: full)
     }
@@ -607,7 +628,48 @@ final class Compositor: NSObject, AVVideoCompositing {
 
 // MARK: - 글자 (제목 · 자막)
 
+/// 나타나기 — capstyle.js CR.textAnim · text.go textAnim 과 같은 식
+/// a 투명도 · s 크기 · dy 아래로 밀린 정도(화면 높이 배) · wipe 왼쪽부터 보이는 비율
+struct TextAnim {
+    var a = 1.0, s = 1.0, dy = 0.0, wipe = 1.0
+    static func at(_ anim: String, _ dt: Double, _ chars: Int) -> TextAnim {
+        func cl(_ v: Double) -> Double { max(0, min(1, v)) }
+        switch anim {
+        case "pop":
+            let p = cl(dt / 0.35), q = p - 1
+            return TextAnim(a: cl(p * 2.5), s: 0.6 + 0.4 * (1 + 2.70158 * q * q * q + 1.70158 * q * q), dy: 0, wipe: 1)
+        case "fade":
+            let p = cl(dt / 0.45)
+            return TextAnim(a: 1 - (1 - p) * (1 - p), s: 1, dy: 0, wipe: 1)
+        case "rise":
+            let p = cl(dt / 0.4), e = 1 - pow(1 - p, 3)
+            return TextAnim(a: cl(p * 2), s: 1, dy: (1 - e) * 0.05, wipe: 1)
+        case "type":
+            let dur = max(0.4, min(1.5, Double(chars > 0 ? chars : 10) * 0.05))
+            return TextAnim(a: 1, s: 1, dy: 0, wipe: cl(dt / dur))
+        default:
+            return TextAnim()
+        }
+    }
+}
+
 enum TextArt {
+    /// 1.6.0: 화면이 그린 자막 디자인 PNG 를 결과 크기에 맞춰 놓아요 (위치 · 크기는 화면 비율, 왼쪽 위 기준)
+    static func picture(_ x: TextSpec, renderSize R: CGSize) -> CIImage? {
+        guard !x.img.isEmpty, x.fw > 0, x.fh > 0,
+              let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: x.img) as CFURL, nil),
+              let cg = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
+        let tw = (CGFloat(x.fw) * R.width).rounded(), th = (CGFloat(x.fh) * R.height).rounded()
+        guard tw > 0, th > 0 else { return nil }
+        var img = CIImage(cgImage: cg)
+        let sx = tw / CGFloat(cg.width), sy = th / CGFloat(cg.height)
+        if abs(sx - 1) > 0.002 || abs(sy - 1) > 0.002 {
+            img = img.samplingLinear().transformed(by: CGAffineTransform(scaleX: sx, y: sy))
+        }
+        let x0 = (CGFloat(x.fx) * R.width).rounded(), top = (CGFloat(x.fy) * R.height).rounded()
+        return img.transformed(by: CGAffineTransform(translationX: x0, y: R.height - top - th))
+    }
+
     /// app.js 의 미리보기 글자와 같은 비율: 짧은 변의 4.5% · 6% · 8.5%, 아래/위 여백은 높이의 7%
     static func fontSize(_ size: String, _ R: CGSize) -> CGFloat {
         let base = min(R.width, R.height)
@@ -616,10 +678,11 @@ enum TextArt {
     }
 
     static func make(_ x: TextSpec, renderSize R: CGSize) -> CIImage? {
+        let plain = x.text.replacingOccurrences(of: "*", with: "")
         let fs = fontSize(x.size, R)
         let font = CTFontCreateWithName("AppleSDGothicNeo-Bold" as CFString, fs, nil)
         let attrs: [CFString: Any] = [kCTFontAttributeName: font, kCTForegroundColorAttributeName: CGColor(gray: 1, alpha: 1)]
-        guard let attr = CFAttributedStringCreate(nil, x.text as CFString, attrs as CFDictionary) else { return nil }
+        guard let attr = CFAttributedStringCreate(nil, plain as CFString, attrs as CFDictionary) else { return nil }
         let ts = CTTypesetterCreateWithAttributedString(attr)
         let len = CFAttributedStringGetLength(attr)
         let maxW = Double(R.width * 0.86)

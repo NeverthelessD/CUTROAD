@@ -109,7 +109,7 @@ CR.setMode = function (mode) {
 CR.renderToolbar = function () {
   const tb = CR.V.toolbar;
   tb.innerHTML = '';
-  const logo = h('button', { class: 'logo', title: CR.T('처음 화면으로 (⌘O)'), style: { border: 'none', background: 'transparent', padding: '0 6px 0 0' }, onclick: () => CR.goHome() },
+  const logo = h('button', { class: 'logo', title: CR.T('처음 화면으로 (⌫ · ⌘O)'), style: { border: 'none', background: 'transparent', padding: '0 6px 0 0' }, onclick: () => CR.goHome() },
     CR.logoSVG(), CR.word());
   if (CR.quick()) {
     CR.put(tb, logo, CR.modeSwitch(), h('div', { class: 'grow' }),
@@ -257,7 +257,7 @@ CR.renderMedia = function () {
     list.appendChild(h('div', { class: 'tlist' }, items.map((x) => h('div', {
       class: 'titem' + (CR.S.sel && CR.S.sel.id === x.id ? ' sel' : ''),
       onclick: () => { CR.select('text', x.id); CR.Player.seek(x.start + 0.01); } },
-      x.text, h('small', null, (x.kind === 'title' ? '제목 · ' : '자막 · ') + CR.shortD(x.start) + ' → ' + CR.shortD(x.end))))));
+      CR.capPlain(x.text), h('small', null, (x.kind === 'title' ? '제목 · ' : '자막 · ') + CR.shortD(x.start) + ' → ' + CR.shortD(x.end))))));
   } else {
     const items = tab === 'video' ? vids : auds;
     if (!items.length) list.appendChild(h('div', { class: 'empty' }, tab === 'video' ? '가져온 영상이 여기에 보여요.' : '가져온 소리 파일(MP3 · WAV · M4A)이 여기에 보여요.'));
@@ -427,6 +427,49 @@ CR.inspectTrans = function (body, c) {
     h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => CR.Player.seek(Math.max(0, L.starts[i + 1] - 1)) }, I('play'), '이 부분으로 가기')));
 };
 
+// ---------------------------------------------------------------- 자막 디자인 고르기 (1.6.0)
+CR.CAP_SAMPLE_LABEL = { '꼬리표': '꿀팁', '이름': '민지', '번호': '1', '아래 작은 줄': 'Hello', '머리글': 'VLOG' };
+/** 디자인 작은 그림 (장면 위에 예시 글자) — 디자인 · 색 · 종류마다 한 번만 그려요 */
+CR.capThumbCache = new Map();
+CR.capThumb = function (design, color) {
+  const key = design + '|' + (color | 0) + '|' + (CR.Player.fontGen || 0);
+  if (CR.capThumbCache.has(key)) return CR.capThumbCache.get(key);
+  const d = CR.capDesign(design), W = 320, H = 180;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  const gr = ctx.createLinearGradient(0, 0, 0, H);
+  gr.addColorStop(0, '#4A5D8F'); gr.addColorStop(0.55, '#B98A82'); gr.addColorStop(0.56, '#3B3040'); gr.addColorStop(1, '#1C1A22');
+  ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+  const pos = d.pos || (d.cat === 'title' ? 'center' : 'bottom');
+  const x = { text: d.cat === 'title' ? '*제목* 예시' : '자막 *예시*', design, color, size: 'm', pos, label: d.label ? CR.CAP_SAMPLE_LABEL[d.label] || '' : '' };
+  // 작은 칸에서도 모양이 잘 보이게: 글자만 크게 그려서 칸에 맞춰 넣어요 (위치는 위 · 가운데 · 아래만 따라요)
+  try {
+    if (d.full) { const r0 = CR.capRender(x, W, H); ctx.drawImage(r0.canvas, r0.x, r0.y); throw 0; }
+    const r = CR.capRender(x, 640, 360);
+    const k = Math.min(1, (W - 24) / r.w, (H * 0.7) / r.h), w = r.w * k, hh = r.h * k;
+    const left = d.align === 'left' || d.full;
+    const dx = d.full ? 0 : left ? 10 : (W - w) / 2;
+    const dy = pos === 'top' ? 8 : pos === 'center' ? (H - hh) / 2 : H - hh - 8;
+    ctx.drawImage(r.canvas, dx, dy, d.full ? W : w, hh);
+  } catch (e) { /* 그리기 실패 = 장면만 */ }
+  const url = cv.toDataURL('image/png');
+  CR.capThumbCache.set(key, url);
+  if (CR.capThumbCache.size > 400) CR.capThumbCache.delete(CR.capThumbCache.keys().next().value);
+  return url;
+};
+
+CR.capSaved = () => ((CR.S.settings.ui || {}).capSaved || []).filter((s) => s && s.design);
+CR.capSaveList = function (list) {
+  return CR.api('/api/settings', { ui: { capSaved: list } }).then((s) => { CR.S.settings = s; CR.renderInspector(); })
+    .catch((e) => CR.toast('저장하지 못했어요: ' + e.message, { bad: true }));
+};
+/** 이 글자의 모양을 프로젝트 기본으로 (새 자막 · 자동 자막이 이어 써요) */
+CR.capRemember = function (x) {
+  CR.P.capStyle = CR.P.capStyle || {};
+  const o = {}; CR.STYLE_KEYS.forEach((k) => { if (k !== 'label') o[k] = x[k]; });
+  CR.P.capStyle[x.kind] = o;
+};
+
 CR.inspectText = function (body, x) {
   const ta = h('textarea', { class: 'ta', 'aria-label': '글자 내용' });
   ta.value = x.text;
@@ -438,15 +481,79 @@ CR.inspectText = function (body, x) {
   });
   ta.addEventListener('change', () => CR.live.end('글자 고치기'));
   ta.addEventListener('keydown', (e) => e.stopPropagation());
-  CR.put(body, 
-    field(x.kind === 'title' ? '제목' : '자막', null, ta),
+  // 고른 낱말 강조: 고른 부분을 *별표*로 감싸요
+  const emBtn = h('button', { class: 'btn mini', onmousedown: (e) => e.preventDefault(), onclick: () => {
+    const a = ta.selectionStart, b = ta.selectionEnd;
+    if (a === b) { CR.toast('강조할 낱말을 먼저 끌어서 고르세요'); return; }
+    CR.edit('낱말 강조', () => { x.text = ta.value.slice(0, a) + '*' + ta.value.slice(a, b).replace(/\*/g, '') + '*' + ta.value.slice(b); });
+  } }, '고른 낱말 강조');
+
+  const d = CR.capDesign(CR.capDesignOf(x));
+  const tab = CR.S.capTab || d.cat;
+  const pick = (st, label) => CR.edit(label, () => {
+    const nd = CR.capDesign(st.design);
+    x.design = nd.id; x.box = nd.id !== 'cinema';
+    if (st.color !== undefined) x.color = st.color | 0;
+    if (st.pos) x.pos = st.pos; else if (nd.pos) x.pos = nd.pos;
+    if (st.size) x.size = st.size;
+    if (st.anim) x.anim = st.anim; else if (nd.anim === 'type') x.anim = 'type'; else if (x.anim === 'type') x.anim = 'none';
+    if (nd.label === '번호' && !x.label) x.label = '1';
+    CR.capRemember(x);
+  });
+  let grid;
+  if (tab === 'mine') {
+    const saved = CR.capSaved();
+    grid = saved.length ? h('div', { class: 'capgrid' }, saved.map((st) => h('div', { class: 'capt' + (st.design === x.design && (st.color | 0) === (x.color | 0) ? ' on' : '') },
+      h('button', { class: 'pick', title: st.name, onclick: () => pick(st, '내 디자인 쓰기') }, h('img', { src: CR.capThumb(st.design, st.color), alt: '' }), h('span', null, st.name)),
+      h('button', { class: 'del', title: '내 디자인에서 빼기', 'aria-label': st.name + ' 빼기', onclick: () => CR.capSaveList(CR.capSaved().filter((q) => q.id !== st.id)) }, '×'))))
+      : h('p', { class: 'hint' }, '마음에 드는 모양을 만든 뒤 아래 「내 디자인으로 저장」을 누르면 여기 모여요. 다른 프로젝트에서도 바로 쓸 수 있어요.');
+  } else {
+    grid = h('div', { class: 'capgrid' }, CR.CAP_DESIGNS.filter((q) => q.cat === tab).map((q) => h('div', { class: 'capt' + (q.id === d.id ? ' on' : '') },
+      h('button', { class: 'pick', title: q.name, onclick: () => pick({ design: q.id }, '자막 디자인') }, h('img', { src: CR.capThumb(q.id, q.id === d.id ? x.color : 0), alt: '' }), h('span', null, q.name)))));
+  }
+  const labelBox = d.label ? (() => {
+    const inp = h('input', { class: 'tin', type: 'text', value: x.label || '', 'aria-label': d.label, placeholder: '비우면 안 보여요' });
+    inp.addEventListener('input', () => { if (!CR.live.before) CR.live.begin(); x.label = inp.value; CR.Player.apply(); });
+    inp.addEventListener('change', () => CR.live.end(d.label + ' 고치기'));
+    inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') inp.blur(); });
+    return field(d.label, null, inp);
+  })() : null;
+  const swatches = h('div', { class: 'capsw' }, CR.CAP_COLORS.map((c, i) => {
+    const pal = CR.capPal(d, i);
+    return h('button', { class: (x.color | 0) === i ? 'on' : '', title: c ? c.name : '원래 색', 'aria-label': c ? c.name : '원래 색',
+      style: { background: 'linear-gradient(135deg,' + pal.a + ' 0 50%,' + pal.b + ' 50% 100%)' },
+      onclick: () => CR.edit('자막 색', () => { x.color = i; CR.capRemember(x); }) });
+  }));
+  const kindName = x.kind === 'title' ? '제목' : '자막';
+  CR.put(body,
+    field(kindName, null, ta, h('div', { class: 'emrow' }, h('small', null, '*별표*로 감싼 낱말은 강조돼요'), emBtn)),
+    field('디자인', null, segPick(CR.CAP_CATS, tab, (v) => { CR.S.capTab = v; CR.renderInspector(); }, 'small'), grid),
+    labelBox,
+    field('색', null, swatches),
+    field('위치', null, segPick([['top', '위'], ['center', '가운데'], ['bottom', '아래']], x.pos, (v) => CR.edit('글자 위치', () => { x.pos = v; CR.capRemember(x); }))),
+    field('크기', null, segPick([['s', '작게'], ['m', '보통'], ['l', '크게']], x.size, (v) => CR.edit('글자 크기', () => { x.size = v; CR.capRemember(x); }))),
+    field('나타나기', null, segPick(CR.CAP_ANIMS, x.anim || 'none', (v) => CR.edit('나타나기', () => { x.anim = v; CR.capRemember(x); }), 'small')),
+    h('div', { class: 'actions two' },
+      h('button', { class: 'btn', onclick: () => {
+        const n = CR.P.texts.filter((y) => y.kind === x.kind && y !== x).length;
+        if (!n) { CR.toast('다른 ' + kindName + '이 없어요'); return; }
+        CR.edit('모든 ' + kindName + '에 적용', () => {
+          CR.P.texts.forEach((y) => { if (y.kind === x.kind) { ['design', 'color', 'anim', 'pos', 'size', 'box'].forEach((k) => { y[k] = x[k]; }); } });
+          CR.capRemember(x);
+        });
+        CR.toast(kindName + ' ' + (n + 1) + '개를 모두 이 모양으로 바꿨어요', { action: CR.undo });
+      } }, '모든 ' + kindName + '에 적용'),
+      h('button', { class: 'btn', onclick: () => {
+        const list = CR.capSaved();
+        const name = d.name + (x.color ? ' · ' + CR.CAP_COLORS[x.color].name : '') + (list.some((q) => q.name.startsWith(d.name)) ? ' ' + (list.length + 1) : '');
+        list.push({ id: 's' + CR.uid(), name, design: d.id, color: x.color | 0, anim: x.anim || 'none', pos: x.pos, size: x.size });
+        CR.S.capTab = 'mine';
+        CR.capSaveList(list.slice(-24)).then(() => CR.toast('「' + name + '」 저장했어요. 「내 디자인」에서 언제든 쓸 수 있어요'));
+      } }, '내 디자인으로 저장')),
     field('종류', null, segPick([['title', '제목'], ['caption', '자막']], x.kind, (v) => CR.edit('글자 종류', () => {
       x.kind = v;
-      if (v === 'title') { x.pos = 'center'; x.size = 'l'; x.box = false; } else { x.pos = 'bottom'; x.size = 'm'; x.box = true; }
+      Object.assign(x, CR.capStyleFor(v));
     }))),
-    field('위치', null, segPick([['top', '위'], ['center', '가운데'], ['bottom', '아래']], x.pos, (v) => CR.edit('글자 위치', () => { x.pos = v; }))),
-    field('크기', null, segPick([['s', '작게'], ['m', '보통'], ['l', '크게']], x.size, (v) => CR.edit('글자 크기', () => { x.size = v; }))),
-    h('label', { class: 'check' }, (() => { const cb = h('input', { type: 'checkbox', checked: x.box }); cb.addEventListener('change', () => CR.edit('글자 배경', () => { x.box = cb.checked; })); return cb; })(), '어두운 배경 상자'),
     field('나오는 시간', null, h('div', { class: 'row' },
       numBox('시작', CR.round(x.start, 2), '초', (v) => CR.edit('글자 시간', () => { x.start = CR.round(Math.min(v, x.end - 0.2), 2); })),
       numBox('끝', CR.round(x.end, 2), '초', (v) => CR.edit('글자 시간', () => { x.end = CR.round(Math.max(v, x.start + 0.2), 2); })))),

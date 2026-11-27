@@ -4,6 +4,7 @@ package main
 
 import (
 	"image"
+	"os"
 	"math"
 	"strings"
 	"sync"
@@ -89,6 +90,12 @@ func wrapLines(face font.Face, text string, maxW float64) []string {
 }
 
 func makeTextArt(x textSpec, W, H int) *textArt {
+	if x.img != "" && x.fw > 0 && x.fh > 0 {
+		if ta := loadTextImage(x, W, H); ta != nil {
+			return ta
+		}
+	}
+	x.text = strings.ReplaceAll(x.text, "*", "")
 	f := loadTextFont()
 	if f == nil {
 		return nil
@@ -209,4 +216,92 @@ func roundRect(img *image.RGBA, rad float64, r, g, b uint8, a float64) {
 			img.Pix[o+3] = uint8(255*al + 0.5)
 		}
 	}
+}
+
+// ---------------------------------------------------------------- 자막 디자인 그림 (1.6.0)
+
+// loadTextImage: 화면이 그린 PNG 를 읽어 결과 크기에 맞춰 놓아요 (위치 · 크기는 화면 비율)
+func loadTextImage(x textSpec, W, H int) *textArt {
+	f, err := os.Open(x.img)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	src, _, err := image.Decode(f)
+	if err != nil {
+		return nil
+	}
+	img := toRGBA(src)
+	if b := img.Rect; b.Min.X != 0 || b.Min.Y != 0 {
+		c := newRGBA(b.Dx(), b.Dy())
+		copy(c.Pix, img.Pix)
+		img = c
+	}
+	tw, th := max(1, int(math.Round(x.fw*float64(W)))), max(1, int(math.Round(x.fh*float64(H))))
+	if abs(tw-img.Rect.Dx()) > 1 || abs(th-img.Rect.Dy()) > 1 {
+		dst := newRGBA(tw, th)
+		sx, sy := float64(tw)/float64(img.Rect.Dx()), float64(th)/float64(img.Rect.Dy())
+		drawOver(dst, img, 0, 0, affine{sx, 0, 0, 0, sy, 0}, 1)
+		img = dst
+	}
+	return &textArt{img: img, x: int(math.Round(x.fx * float64(W))), y: int(math.Round(x.fy * float64(H)))}
+}
+
+func abs(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+// textAnimV: 나타나기 — a 투명도 · s 크기 · dy 아래로(화면 높이 배) · wipe 왼쪽부터 보이는 비율
+type textAnimV struct{ a, s, dy, wipe float64 }
+
+// textAnim: capstyle.js CR.textAnim · Render.swift TextAnim 과 같은 식
+func textAnim(anim string, dt float64, chars int) textAnimV {
+	cl := func(v float64) float64 { return math.Max(0, math.Min(1, v)) }
+	switch anim {
+	case "pop":
+		p := cl(dt / 0.35)
+		q := p - 1
+		return textAnimV{cl(p * 2.5), 0.6 + 0.4*(1+2.70158*q*q*q+1.70158*q*q), 0, 1}
+	case "fade":
+		p := cl(dt / 0.45)
+		return textAnimV{1 - (1-p)*(1-p), 1, 0, 1}
+	case "rise":
+		p := cl(dt / 0.4)
+		e := 1 - math.Pow(1-p, 3)
+		return textAnimV{cl(p * 2), 1, (1 - e) * 0.05, 1}
+	case "type":
+		if chars <= 0 {
+			chars = 10
+		}
+		dur := math.Max(0.4, math.Min(1.5, float64(chars)*0.05))
+		return textAnimV{1, 1, 0, cl(dt / dur)}
+	}
+	return textAnimV{1, 1, 0, 1}
+}
+
+// drawTextArt: 나타나기를 적용해 글자 그림을 얹어요 (가운데 기준 크기 · 아래에서 올라오기 · 왼쪽부터 드러나기)
+func drawTextArt(out *image.RGBA, ta *textArt, A textAnimV, H int) {
+	if A.a <= 0.001 || A.wipe <= 0 || A.s <= 0 {
+		return
+	}
+	src := ta.img
+	if A.wipe < 1 {
+		w := int(math.Ceil(A.wipe * float64(src.Rect.Dx())))
+		if w <= 0 {
+			return
+		}
+		src = src.SubImage(image.Rect(0, 0, w, src.Rect.Dy())).(*image.RGBA)
+	}
+	if A.s == 1 && A.dy == 0 {
+		drawOver(out, src, float64(ta.x), float64(ta.y), identity, A.a)
+		return
+	}
+	cx := float64(ta.x) + float64(ta.img.Rect.Dx())/2
+	cy := float64(ta.y) + float64(ta.img.Rect.Dy())/2
+	s := A.s
+	tr := affine{s, 0, cx - s*cx, 0, s, cy - s*cy + A.dy*float64(H)}
+	drawOver(out, src, float64(ta.x), float64(ta.y), tr, A.a)
 }

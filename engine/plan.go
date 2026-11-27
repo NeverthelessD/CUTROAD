@@ -87,10 +87,17 @@ type textSpec struct {
 	start, end float64
 	pos, size  string
 	box        bool
+	// 1.6.0 자막 디자인: 화면(capstyle.js)이 그린 PNG 와 화면 안 위치(비율, 왼쪽 위 기준) · 나타나기
+	img                string
+	fx, fy, fw, fh     float64
+	anim               string
+	chars              int
 }
 
 func newTextSpec(d map[string]any) textSpec {
-	t := textSpec{text: mStr(d, "text"), pos: mStr(d, "pos"), size: mStr(d, "size"), box: mBool(d, "box", true)}
+	t := textSpec{text: mStr(d, "text"), pos: mStr(d, "pos"), size: mStr(d, "size"), box: mBool(d, "box", true),
+		img: mStr(d, "img"), fx: mNum(d, "fx", 0), fy: mNum(d, "fy", 0), fw: mNum(d, "fw", 0), fh: mNum(d, "fh", 0),
+		anim: mStr(d, "anim"), chars: int(mNum(d, "chars", 10))}
 	t.start = math.Max(0, mNum(d, "start", 0))
 	t.end = math.Max(t.start, mNum(d, "end", t.start+2))
 	if t.pos == "" {

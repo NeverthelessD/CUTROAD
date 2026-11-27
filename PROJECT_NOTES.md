@@ -24,6 +24,9 @@
 - [x] 9. 1.1.0 맥 시험 통과(41/41) · 출시 (2026-10-31)
 - [x] 10. Windows 판 (1.3.0): 엔진이 영상 처리(Go + ffmpeg · whisper) · 화면 안 파일 고르기 · Wine 시험 (2026-11-03)
 - [ ] 11. 사용자 Windows PC 에서 확인 (PC 보호 창 · 영상 도구 받기 · 실제 내보내기 속도 · 자동 자막)
+- [x] 12. 1.6 시안 확정: 자막 디자인 30가지 (2026-11-28, 사용자 "이대로 확정")
+- [x] 13. 1.6.0 제작: capstyle.js · 고르기 패널 · 맥/Windows 그림 얹기 · ⌫ 뒤로 가기 · 리눅스 시험
+- [ ] 14. 맥 빌드 서버 시험(X5e · X5f 포함) 통과 · 1.6.0 출시
 
 ## 구조
 
@@ -39,7 +42,8 @@ app/shell/Photos.swift   사진 폴더 읽기 · 사진 정보/미리보기 JPG(
 app/shell/Compress.swift  용량 줄이기(Compressor) · 소리 고르게(AudioComp · Dynamics) — 1.5.0
 app/shell/TestTools.swift 시험용 명령 (--test-sample · --test-export · --test-frame …)
 engine/                   Go 엔진: main.go(경로 · 설정 · 프로젝트 · /api/media) · projects.go · update.go · supervise.go · diag.go · compress.go(Windows 용량 줄이기)
-engine/web/               화면: index.html · css/app.css · js/{util,win,model,player,timeline,panels,dialogs,compress,main}.js · fonts/
+engine/web/               화면: index.html · css/app.css · js/{util,win,model,capstyle,player,timeline,panels,dialogs,compress,main}.js · fonts/
+engine/web/js/capstyle.js 자막 디자인 30가지 — 자막 그림은 여기 한 곳에서만 그려요(canvas). 미리보기 · 내보내기(PNG) 모두 이 그림
 scripts/                  build-mac.sh · ci-mac.sh · smoke-mac.sh · release.sh · publish-download.sh · feed.py · guide.py
 docs/                     guide.html → CUTROAD_사용가이드.png · guide-win.html → CUTROAD_Windows_사용가이드.png (scripts/guide.py)
 
@@ -79,6 +83,23 @@ scripts/build-whisper-win.sh whisper.cpp → engine/assets/whisper-cli.exe (MinG
 - 엔진 주소 47931 (MSROAD 47917 과 겹치지 않게).
 
 ## 작업 기록
+- 2026-11-28 v1.6.0 — 사용자 요청: 따로 꾸미지 않아도 쓸 수 있는 자막 디자인(참고 사진: 꼬리표 바 · 노란 알약 · 흰 바 사선 · 반짝 선). 시안 15 → 사용자 "30개로" → 확정.
+  · 30가지 = 자막바 14(기본 상자 · 흰 바 사선 · 꼬리표 바 · 노란 알약 · 네온 · 뉴스 하단 · 말풍선 · 검정 띠 · 인터뷰 이름표 · 반투명 유리 · 타자 입력 · 체크 카드 · 번호 단계 · 두 언어),
+    예능 8(예능 외곽선 · 노랑 예능 · 파스텔 알약 · 메모 테이프 · 형광펜 · 스티커 · 만화 효과 · 분홍 말풍선), 제목 8(영화 자막 · 큰 제목 · 반짝 강조 · 보라 띠 제목 · 레트로 제목 · 노을빛 글자 · 장소 표시 · 엔딩).
+  · **그리는 곳은 capstyle.js 하나**: CR.capRender(x, W, H) → canvas + 화면 안 위치. 미리보기는 그 canvas 를 그대로 얹고(player.texts),
+    내보낼 때는 CR.capImages 가 결과 크기(CR.outSize)로 PNG 를 그려 /api/textimg(엔진, Support/cache/text/<sha>.png, 30일 지나면 지움)에 맡긴 뒤
+    spec.texts[i] 에 img · fx · fy · fw · fh(왼쪽 위 기준 비율) · anim · chars 를 붙여요. Render.swift(TextArt.picture) · text.go(loadTextImage)는 그림을 비율대로 놓기만.
+    img 가 없으면(예전 spec · 시험) 예전 글자 그리기 그대로(별표는 빼고).
+  · 글자 저장 필드: design · color(0 원래 색, 1 파랑 · 2 초록 · 3 분홍 · 4 흑백 = CR.CAP_COLORS {a 진한, b 밝은}) · label(꼬리표/이름/번호/아래 작은 줄/머리글 — 디자인마다 뜻이 다름) · anim.
+    예전 글자: box 있음 = basic(기본 상자), 없음 = cinema(영화 자막). text 안의 *별표* = 강조(화면 · SRT · 타임라인에는 별표 없이, CR.capPlain).
+  · 나타나기 CR.textAnim = Render.swift TextAnim = text.go textAnim (톡 0.35초 backOut 0.6→1 · 스르륵 0.45초 · 올라오기 0.4초 화면 높이 5% · 타자 = 글자 수×0.05초(0.4~1.5) 동안 왼쪽부터 드러남). 사라질 때는 바로.
+  · 고르기 패널(오른쪽 속성): 자막바/예능/제목/내 디자인 칸, 작은 그림(CR.capThumb), 꼬리표 칸(디자인에 있을 때만), 색 5, 위치 · 크기 · 나타나기,
+    「모든 자막(제목)에 적용」, 「내 디자인으로 저장」(설정 ui.capSaved, 24개까지, 모든 프로젝트 공통). 고른 모양은 P.capStyle[kind] 로 기억 → 새 자막 · 자동 자막이 이어 씀.
+  · 글꼴 추가(OFL, engine/web/fonts): Black Han Sans(검은고딕) · Jua(주아) — 화면에서만 씀(그림으로 내보내니 맥/Windows 에 따로 넣지 않음). 그리기 전에 CR.capFontsReady 로 불러요.
+  · ROAD 공통 기능: ⌫ = 뒤로 가기(고른 게 있으면 지우기 먼저, 없으면 처음 화면, 글 칸 · 한글 조합 중 · 메뉴/대화 상자 열림은 그대로), ⌘[ 도 같음. 로고 툴팁 · 단축키 창 · 가이드에 적음.
+    창 옮기기: CUTROAD 는 보통 제목 막대(fullSizeContentView 아님)라 맥이 직접 옮겨요 → DragStrip 필요 없음.
+  · 시험: 리눅스 Chromium(30가지 갤러리 · 고르기 패널 다크/라이트 · 꼬리표 · 색 · 나타나기 · 내 디자인 저장 · 고른 낱말 강조 · capImages→/api/textimg · ⌫ 3가지),
+    Go(textAnim 이 화면 값과 같음 · 그림 위치/크기 비율 · 타자/톡/올라오기 · 실제 꼬리표 바 PNG 얹기). 맥 smoke X5e(파랑 바 색) · X5f(타자 시작 직후 오른쪽 안 보임) 추가.
 - 2026-11-07 v1.5.0 — 사용자 요청: 영상 컴프레서(용량 줄이기) · 오디오 컴프레서. 사용자 결정: 모드는 카톡 보내기용 · 크기 직접 정하기 · 화질 위주로 조금만,
   여러 파일 한 번에, 편집한 영상 내보내기에도 용량 선택지.
   · 용량 계획은 화면 한 곳(compress.js CR.sizePlan)에서만 계산: 결과 크기(W×H) · 영상/소리 비트레이트 · 예상 크기. 맥/Windows 는 받은 값대로 만들기만.
