@@ -117,9 +117,10 @@ PY
 "$BIN" --test-frame "$M/out/자막 디자인.mp4" 3 "$OUT/frame-capdesign.png"
 "$BIN" --test-frame "$M/out/자막 디자인.mp4" 1.05 "$OUT/frame-capdesign-type.png"
 PX=$("$BIN" --test-pixel "$OUT/frame-capdesign.png" 563 961 2>/dev/null); echo "자막 바 색: $PX"
-check "X5e 자막 디자인 그림이 제자리에 (파랑 바, 색 ${PX:-?})" python3 -c "import sys; r,g,b=map(int,'${PX:-0 0 0}'.split()); sys.exit(0 if b > r + 60 and b > g + 30 else 1)"
+check "X5e 자막 디자인 그림이 제자리에 (파랑 바, 색 ${PX:-?})" python3 -c "import sys; r,g,b=map(int,'${PX:-0 0 0}'.split()); sys.exit(0 if b > r + 60 and g < 140 else 1)"
 PX2=$("$BIN" --test-pixel "$OUT/frame-capdesign-type.png" 1400 961 2>/dev/null); echo "타자 시작 직후 오른쪽: $PX2"
-check "X5f 나타나기 '타자' — 처음엔 오른쪽이 아직 안 보임 (${PX2:-?})" python3 -c "import sys; r,g,b=map(int,'${PX2:-0 0 255}'.split()); sys.exit(0 if not (b > r + 60 and b > g + 30) else 1)"
+# 시험 영상 1초쯤은 하늘색 배경이라, '진한 파랑 바(초록 140 아래)'가 아닌지로 봐요
+check "X5f 나타나기 '타자' — 처음엔 오른쪽이 아직 안 보임 (${PX2:-?})" python3 -c "import sys; r,g,b=map(int,'${PX2:-0 0 255}'.split()); sys.exit(0 if not (b > r + 60 and g < 140) else 1)"
 
 echo "▶ Z. 용량 줄이기"
 mkdir -p "$M/z"
