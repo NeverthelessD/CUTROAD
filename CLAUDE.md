@@ -13,6 +13,7 @@ Timing math must stay identical in `Render.swift` (`Plan.timing`) and `engine/we
 **Caption designs (1.6.0):** all caption/title drawing lives in `engine/web/js/capstyle.js` (canvas, 30 designs). Preview uses that canvas; export sends
 a PNG per text (`/api/textimg`) + position fractions + `anim`; `Render.swift` (TextArt.picture/TextAnim) and `text.go` (loadTextImage/textAnim) only place it.
 `CR.textAnim` = `TextAnim` = `textAnim` (same formulas).
+**Auto caption styling (1.7.0):** `engine/web/js/autostyle.js` picks a design per transcribed line (rules: wording · loudness from waveform · scene brightness from thumbnails), page-only; reasons kept in `text.auto.why`.
 
 The app can only be built on a Mac: pushing changes under app/, engine/ or VERSION triggers `.github/workflows/build-mac.yml`, which builds,
 ad-hoc signs, runs real-Mac smoke tests (incl. real exports) and force-pushes results to the `ci-results` branch (read results via git:

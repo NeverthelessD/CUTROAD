@@ -289,13 +289,18 @@ CR.openCaptions = function () {
   if (!CR.P) return;
   const L = CR.timing(CR.kept());
   if (!L.list.length) return CR.toast('타임라인에 영상이 없어요. 먼저 영상을 넣어 주세요');
-  const st = { lang: 'ko-KR', maxLen: 16, busy: false, lines: null, error: '', denied: false };
+  // 1.7.0 자동 자막 꾸미기: 받아쓰고 → 줄마다 디자인을 골라 → 바로 타임라인에 (되돌리기 한 번이면 원래대로)
+  const ui = CR.S.settings.ui || {};
+  const last = CR.P.autoCap || {};
+  const st = { lang: 'ko-KR', maxLen: 24, busy: false, error: '', denied: false,
+    mood: last.mood || ui.autoMood || 'auto', opts: Object.assign(CR.autoDefaultOpts(), ui.autoOpts || {}, last.opts || {}) };
   if (CR.WIN) CR.native('speechStatus').then((a) => { st.needModel = !!a.needModel; st.modelMB = a.modelMB; if (!st.busy && dlg.isConnected) draw(); }).catch(() => {});
   let close;
-  const dlg = h('div', { class: 'dlg' });
+  const dlg = h('div', { class: 'dlg', style: { width: '780px' } });
+  const MOOD_DESIGN = { auto: 'slash', vlog: 'pastel', fun: 'outline', info: 'step', calm: 'cinema' };
   const draw = () => {
     dlg.innerHTML = '';
-    dlg.appendChild(dlgHead('자동 자막 만들기', '말소리를 받아써서 자막 트랙에 넣어요', () => close(),
+    dlg.appendChild(dlgHead('자동 자막 만들기', '말소리를 받아쓰고, 영상에 맞춰 자막 디자인까지 알아서 입혀요', () => close(),
       h('div', { class: 'hic', style: { background: 'var(--tFill)', color: 'var(--tLine)' } }, I('mic'))));
     const body = h('div', { class: 'db' });
     dlg.appendChild(body);
@@ -305,10 +310,21 @@ CR.openCaptions = function () {
       s.addEventListener('change', () => on(s.value));
       return s;
     };
-    body.appendChild(h('div', { class: 'g3' },
+    body.appendChild(h('div', { class: 'g2' },
       h('label', { class: 'field' }, h('span', { class: 'lab2' }, '언어'), sel([['ko-KR', '한국어'], ['en-US', '영어'], ['ja-JP', '일본어']], st.lang, (v) => { st.lang = v; })),
-      h('div', { class: 'field' }, h('span', { class: 'lab2' }, '받아쓸 소리'), h('div', { class: 'pick' }, h('span', null, '영상 소리'))),
       h('label', { class: 'field' }, h('span', { class: 'lab2' }, '한 줄 길이'), sel([[16, '짧게 (16자)'], [24, '보통 (24자)'], [32, '길게 (32자)']], st.maxLen, (v) => { st.maxLen = +v; }))));
+    body.appendChild(h('div', { class: 'field' }, h('span', { class: 'lab2' }, '자막 분위기'),
+      h('div', { class: 'moods' }, CR.AUTO_MOODS.map(([v, name]) => h('button', { class: 'mood' + (st.mood === v ? ' on' : ''), disabled: st.busy, 'aria-pressed': st.mood === v ? 'true' : 'false',
+        onclick: () => { st.mood = v; draw(); } },
+        h('img', { src: CR.capThumb(MOOD_DESIGN[v], 0), alt: '' }),
+        h('b', null, name, v === 'auto' ? h('em', null, ' 추천') : null), h('small', null, CR.AUTO_MOOD_NOTE[v]))))));
+    body.appendChild(h('div', { class: 'field' }, h('span', { class: 'lab2' }, '알아서 꾸미기 ', h('span', { style: { fontWeight: 400, color: 'var(--dim)' } }, '· 끄면 그 부분은 기본 자막으로')),
+      h('div', { class: 'autoopts' }, CR.AUTO_OPTS.map(([k, name, note]) => {
+        const cb = h('input', { type: 'checkbox', disabled: st.busy });
+        cb.checked = st.opts[k] !== false;
+        cb.addEventListener('change', () => { st.opts[k] = cb.checked; });
+        return h('label', { class: 'aopt' }, cb, h('span', null, h('b', null, name), h('small', null, note)));
+      }))));
     if (st.denied) {
       body.appendChild(h('div', { class: 'errbox' }, '음성 인식이 허용되지 않았어요. 시스템 설정 → 개인정보 보호 및 보안 → 음성 인식에서 CUTROAD를 켜 주세요. ',
         h('button', { class: 'btn', style: { marginTop: '8px' }, onclick: () => CR.native('openSpeechSettings') }, '시스템 설정 열기')));
@@ -320,41 +336,19 @@ CR.openCaptions = function () {
       body.appendChild(h('div', { class: 'prog', style: { padding: '12px 14px', borderRadius: '10px', background: 'var(--field)' } },
         h('div', { class: 'pl' }, st.msgEl, st.pctEl), h('div', { class: 'bar', style: { background: 'var(--line)' } }, st.barEl)));
     }
-    if (st.lines) {
-      body.appendChild(h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' } },
-        h('span', { class: 'lab2' }, '받아쓴 문장 ', h('span', { style: { fontWeight: 400, color: 'var(--dim)' } }, '· 고칠 부분은 바로 눌러서 수정하세요')),
-        h('span', { style: { fontSize: '12px', color: 'var(--dim)' } }, st.lines.length + '개')));
-      if (!st.lines.length) body.appendChild(h('div', { class: 'hint' }, '받아쓴 말이 없어요. 영상 소리에 말소리가 있는지 확인해 주세요.'));
-      else body.appendChild(h('div', { class: 'lines' }, st.lines.map((l, i) => {
-        const inp = h('input', { type: 'text', value: l.text, 'aria-label': '자막 문장' });
-        inp.addEventListener('input', () => { l.text = inp.value; });
-        inp.addEventListener('keydown', (e) => e.stopPropagation());
-        inp.addEventListener('focus', () => CR.Player.seek(l.start + 0.01));
-        return h('div', { class: 'ln' }, h('span', null, CR.shortD(l.start) + ' → ' + CR.shortD(l.end)), inp,
-          h('button', { 'aria-label': '이 줄 빼기', onclick: () => { st.lines.splice(i, 1); draw(); } }, I('x')));
-      })));
-    }
-    const existing = CR.P.texts.filter((x) => x.kind === 'caption').length;
-    dlg.appendChild(h('div', { class: 'df' }, h('span', { class: 'note' }, CR.WIN ? (st.needModel ? '처음 한 번 받아쓰기 모델(약 ' + (st.modelMB || 490) + 'MB)을 받아요 · 그다음부터는 이 PC 안에서만 받아써요' : '이 PC 안에서 받아써요 (인터넷 필요 없음)') : '맥에 들어 있는 받아쓰기 기능을 사용해요'),
+    dlg.appendChild(h('div', { class: 'df' }, h('span', { class: 'note' }, CR.WIN ? (st.needModel ? '처음 한 번 받아쓰기 모델(약 ' + (st.modelMB || 490) + 'MB)을 받아요 · 그다음부터는 이 PC 안에서 받아쓰고 골라요' : '이 PC 안에서 받아쓰고 골라요 · 다 만든 뒤 하나씩 바꿀 수 있어요') : '이 맥 안에서 받아쓰고 골라요 · 다 만든 뒤 하나씩 바꿀 수 있어요'),
       h('div', { class: 'actions' },
-        st.busy ? h('button', { class: 'btn', onclick: () => { if (st.job) CR.native('cancelJob', { id: st.job }); } }, '취소') : null,
-        !st.busy && st.lines ? h('button', { class: 'btn', onclick: run }, '다시 받아쓰기') : null,
-        !st.busy && !st.lines ? h('button', { class: 'btn primary', onclick: run }, I('mic'), '받아쓰기 시작') : null,
-        !st.busy && st.lines && st.lines.length ? h('button', { class: 'btn primary', onclick: () => {
-          const put = (replace) => {
-            CR.edit('자동 자막 넣기', () => {
-              if (replace) CR.P.texts = CR.P.texts.filter((x) => x.kind !== 'caption');
-              st.lines.forEach((l) => { if (l.text.trim()) CR.P.texts.push(Object.assign({ id: 't' + CR.uid(), kind: 'caption', text: l.text.trim(), start: l.start, end: l.end }, CR.capStyleFor('caption'))); });
-            });
-            close();
-            CR.toast('자막 ' + st.lines.length + '줄을 넣었어요', { action: CR.undo });
-          };
-          if (existing) CR.confirm('이미 자막이 ' + existing + '개 있어요', '기존 자막을 지우고 새 자막으로 바꿀까요?', '바꾸기', () => put(true));
-          else put(false);
-        } }, '타임라인에 넣기') : null)));
+        st.busy ? h('button', { class: 'btn', onclick: () => { if (st.job) CR.native('cancelJob', { id: st.job }); } }, '취소')
+          : h('button', { class: 'btn', onclick: () => close() }, '닫기'),
+        !st.busy ? h('button', { class: 'btn primary', onclick: start }, I('mic'), '받아쓰고 꾸미기 시작') : null)));
   };
-  const run = async () => {
-    st.error = ''; st.denied = false; st.lines = null;
+  const start = () => {
+    const existing = CR.P.texts.filter((x) => x.kind === 'caption').length;
+    if (existing) CR.confirm('이미 자막이 ' + existing + '개 있어요', '기존 자막을 지우고 새로 만들까요? 다 만든 뒤 「되돌리기」로 원래대로 돌릴 수 있어요.', '새로 만들기', () => run(true));
+    else run(false);
+  };
+  const run = async (replace) => {
+    st.error = ''; st.denied = false;
     try {
       const a = await CR.native('speechStatus');
       if (a.status !== 'authorized') { st.denied = true; draw(); return; }
@@ -363,19 +357,32 @@ CR.openCaptions = function () {
     spec.lang = st.lang; spec.maxLen = st.maxLen;
     st.busy = true;
     draw();
+    let lines = null;
     try {
       const r = await CR.native('captions', { spec });
       st.job = r.id;
       const s = await CR.watchJob(r.id, (p) => {
-        if (st.barEl) st.barEl.style.width = Math.round(p.progress * 100) + '%';
-        if (st.pctEl) st.pctEl.textContent = Math.round(p.progress * 100) + '%';
+        if (st.barEl) st.barEl.style.width = Math.round(p.progress * 92) + '%';
+        if (st.pctEl) st.pctEl.textContent = Math.round(p.progress * 92) + '%';
         if (st.msgEl && p.message) st.msgEl.textContent = p.message + '…';
       });
-      st.busy = false;
-      if (s.state === 'done') st.lines = (s.result.lines || []).map((l) => ({ text: l.text, start: l.start, end: l.end }));
+      if (s.state === 'done') lines = (s.result.lines || []).map((l) => ({ text: l.text, start: l.start, end: l.end }));
       else st.error = s.state === 'cancelled' ? '취소했어요.' : (s.error || '받아쓰지 못했어요');
-    } catch (e) { st.busy = false; st.error = e.message; }
-    draw();
+    } catch (e) { st.error = e.message; }
+    if (!lines) { st.busy = false; draw(); return; }
+    if (!lines.some((l) => String(l.text || '').trim())) { st.busy = false; st.error = '받아쓴 말이 없어요. 영상 소리에 말소리가 있는지 확인해 주세요.'; draw(); return; }
+    if (st.msgEl) st.msgEl.textContent = '자막 꾸미는 중…';
+    let texts;
+    try { texts = await CR.autoBuild(lines, st.mood, st.opts); } catch (e) { st.busy = false; st.error = '자막을 꾸미지 못했어요: ' + e.message; draw(); return; }
+    CR.edit('자동 자막', () => {
+      if (replace) CR.P.texts = CR.P.texts.filter((x) => x.kind !== 'caption');
+      texts.forEach((x) => CR.P.texts.push(x));
+      CR.P.autoCap = { mood: st.mood, opts: Object.assign({}, st.opts) };
+    });
+    CR.api('/api/settings', { ui: { autoMood: st.mood, autoOpts: st.opts } }).then((s) => { CR.S.settings = s; }).catch(() => {});
+    st.busy = false;
+    close();
+    CR.toast('자막 ' + texts.length + '개를 만들었어요 · ' + CR.autoSummary(texts), { action: CR.undo, ms: 9000 });
   };
   draw();
   close = CR.modal(dlg, { canClose: () => !st.busy });

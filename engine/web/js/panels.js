@@ -490,7 +490,9 @@ CR.inspectText = function (body, x) {
 
   const d = CR.capDesign(CR.capDesignOf(x));
   const tab = CR.S.capTab || d.cat;
+  const touch = () => { if (x.auto) x.auto = Object.assign({}, x.auto, { touched: true }); };
   const pick = (st, label) => CR.edit(label, () => {
+    touch();
     const nd = CR.capDesign(st.design);
     x.design = nd.id; x.box = nd.id !== 'cinema';
     if (st.color !== undefined) x.color = st.color | 0;
@@ -522,23 +524,43 @@ CR.inspectText = function (body, x) {
     const pal = CR.capPal(d, i);
     return h('button', { class: (x.color | 0) === i ? 'on' : '', title: c ? c.name : '원래 색', 'aria-label': c ? c.name : '원래 색',
       style: { background: 'linear-gradient(135deg,' + pal.a + ' 0 50%,' + pal.b + ' 50% 100%)' },
-      onclick: () => CR.edit('자막 색', () => { x.color = i; CR.capRemember(x); }) });
+      onclick: () => CR.edit('자막 색', () => { touch(); x.color = i; CR.capRemember(x); }) });
   }));
   const kindName = x.kind === 'title' ? '제목' : '자막';
+  // 1.7.0 자동 자막: 고른 까닭 · 빠르게 바꾸기 · 분위기 전체 바꾸기
+  let autoBox = null;
+  if (x.auto && x.kind === 'caption') {
+    const mood = (CR.P.autoCap && CR.P.autoCap.mood) || x.auto.mood || 'auto';
+    const base = CR.AUTO_BASE[mood] || 'basic';
+    const altIds = [d.id, base !== d.id ? base : null, 'basic' !== d.id && 'basic' !== base ? 'basic' : 'slash'].filter((v, i, a) => v && a.indexOf(v) === i).slice(0, 3);
+    autoBox = h('div', { class: 'field' },
+      h('div', { class: 'why' }, h('b', { class: 't' }, x.auto.touched ? '직접 바꾼 자막이에요' : '이 디자인을 고른 까닭'),
+        x.auto.touched ? '분위기 전체 바꾸기를 해도 이 자막은 그대로 둬요.' : x.auto.why),
+      h('div', { class: 'alts' }, altIds.map((id, k) => h('div', { class: 'capt' + (id === d.id ? ' on' : '') },
+        h('button', { class: 'pick', title: CR.capDesign(id).name, onclick: () => { if (id !== d.id) pick({ design: id, anim: id === base ? (mood === 'vlog' || mood === 'calm' ? 'fade' : 'none') : 'none' }, '자막 디자인'); } },
+          h('img', { src: CR.capThumb(id, id === d.id ? x.color : 0), alt: '' }), h('span', null, k === 0 ? '지금' : id === base ? '기본 자막' : CR.capDesign(id).name))))),
+      CR.P.texts.some((y) => y.auto && y.kind === 'caption') ? h('div', { style: { marginTop: '10px' } }, h('span', { class: 'lab2' }, '이 분위기 전체 바꾸기'),
+        segPick(CR.AUTO_MOODS.map(([v, n]) => [v, v === 'info' ? '정보' : n]), mood, (v) => {
+          const n = CR.autoRestyle(v);
+          CR.toast(n ? '자막 ' + n + '개의 디자인을 「' + CR.AUTO_MOODS.find((m) => m[0] === v)[1] + '」 분위기로 다시 골랐어요' : '다시 고를 자동 자막이 없어요 (직접 바꾼 자막은 그대로)', { action: n ? CR.undo : null });
+        }, 'small'),
+        h('small', { style: { display: 'block', marginTop: '6px', color: 'var(--dim)', fontSize: '11px' } }, '받아쓴 글자는 그대로 두고 디자인만 다시 골라요. 직접 바꾼 자막은 건드리지 않아요.')) : null);
+  }
   CR.put(body,
     field(kindName, null, ta, h('div', { class: 'emrow' }, h('small', null, '*별표*로 감싼 낱말은 강조돼요'), emBtn)),
+    autoBox,
     field('디자인', null, segPick(CR.CAP_CATS, tab, (v) => { CR.S.capTab = v; CR.renderInspector(); }, 'small'), grid),
     labelBox,
     field('색', null, swatches),
     field('위치', null, segPick([['top', '위'], ['center', '가운데'], ['bottom', '아래']], x.pos, (v) => CR.edit('글자 위치', () => { x.pos = v; CR.capRemember(x); }))),
     field('크기', null, segPick([['s', '작게'], ['m', '보통'], ['l', '크게']], x.size, (v) => CR.edit('글자 크기', () => { x.size = v; CR.capRemember(x); }))),
-    field('나타나기', null, segPick(CR.CAP_ANIMS, x.anim || 'none', (v) => CR.edit('나타나기', () => { x.anim = v; CR.capRemember(x); }), 'small')),
+    field('나타나기', null, segPick(CR.CAP_ANIMS, x.anim || 'none', (v) => CR.edit('나타나기', () => { touch(); x.anim = v; CR.capRemember(x); }), 'small')),
     h('div', { class: 'actions two' },
       h('button', { class: 'btn', onclick: () => {
         const n = CR.P.texts.filter((y) => y.kind === x.kind && y !== x).length;
         if (!n) { CR.toast('다른 ' + kindName + '이 없어요'); return; }
         CR.edit('모든 ' + kindName + '에 적용', () => {
-          CR.P.texts.forEach((y) => { if (y.kind === x.kind) { ['design', 'color', 'anim', 'pos', 'size', 'box'].forEach((k) => { y[k] = x[k]; }); } });
+          CR.P.texts.forEach((y) => { if (y.kind === x.kind) { ['design', 'color', 'anim', 'pos', 'size', 'box'].forEach((k) => { y[k] = x[k]; }); if (y.auto) y.auto = Object.assign({}, y.auto, { touched: true }); } });
           CR.capRemember(x);
         });
         CR.toast(kindName + ' ' + (n + 1) + '개를 모두 이 모양으로 바꿨어요', { action: CR.undo });

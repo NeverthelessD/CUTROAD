@@ -496,3 +496,23 @@ select.pick { appearance: none; -webkit-appearance: none; padding-right: 30px; b
 .btn.mini { height: 26px; padding: 0 9px; font-size: 11.5px; border-radius: 7px; }
 .seg.small button { padding: 0 6px; font-size: 11.5px; }
 .actions.two .btn { flex: 1; }
+
+/* 자동 자막 꾸미기 (1.7.0) */
+.moods { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.mood { display: flex; flex-direction: column; gap: 4px; padding: 7px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--field); color: var(--text); text-align: left; }
+.mood.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--field)); }
+.mood img { width: 100%; aspect-ratio: 16 / 9; border-radius: 7px; display: block; }
+.mood b { font-size: 13px; }
+.mood b em { font-style: normal; font-size: 11px; color: var(--accent); }
+.mood small { font-size: 11px; color: var(--dim); line-height: 1.35; }
+.autoopts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 22px; padding: 4px 14px; border-radius: 12px; background: var(--field); }
+.aopt { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.aopt:nth-child(-n+2) { border-top: 0; }
+.aopt input { margin-top: 3px; accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
+.aopt span { display: flex; flex-direction: column; gap: 1px; }
+.aopt b { font-size: 13px; font-weight: 600; }
+.aopt small { font-size: 11.5px; color: var(--dim); }
+.why { padding: 11px 13px; border-radius: 12px; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--panel)); font-size: 12.5px; line-height: 1.55; }
+.why b.t { display: block; font-size: 12px; color: var(--accent); margin-bottom: 3px; }
+.alts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.alts .capt .pick span { text-align: center; }
