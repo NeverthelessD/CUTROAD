@@ -1,0 +1,5 @@
+--- A 실행 중
+ 3844     1 S    /Applications/CUTROAD.app/Contents/MacOS/CUTROAD
+ 3860  3844 S    /Users/runner/Library/Application Support/CUTROAD/bin/cutroad-engine
+ 3861  3860 S    /Users/runner/Library/Application Support/CUTROAD/bin/cutroad-engine
+--- D 종료 뒤

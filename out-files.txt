@@ -1,0 +1,11 @@
+total 8344
+-rw-r--r--   1 runner  staff  622385 Nov 29 00:46 여름 여행 (2).mp4
+-rw-r--r--   1 runner  staff  640224 Nov 29 00:46 여름 여행.mp4
+-rw-r--r--   1 runner  staff  342909 Nov 29 00:46 용량 작게.mp4
+-rw-r--r--   1 runner  staff  709995 Nov 29 00:46 음악 계속.mp4
+-rw-r--r--   1 runner  staff  841427 Nov 29 00:46 자막 디자인.mp4
+-rw-r--r--   1 runner  staff  185167 Nov 29 00:46 컷 편집.mp4
+drwxr-xr-x  10 runner  staff     320 Nov 29 00:46 .
+drwxr-xr-x  18 runner  staff     576 Nov 29 00:46 ..
+-rw-r--r--   1 runner  staff   24123 Nov 29 00:46 움짤.gif
+-rw-r--r--   1 runner  staff  806935 Nov 29 00:46 세로.mp4

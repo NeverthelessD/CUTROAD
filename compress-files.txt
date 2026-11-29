@@ -1,0 +1,7 @@
+total 856
+-rw-r--r--   1 runner  staff   60403 Nov 29 00:46 바다 (작게).mp4
+-rw-r--r--   1 runner  staff   43989 Nov 29 00:46 세로 (작게).mp4
+drwxr-xr-x   6 runner  staff     192 Nov 29 00:46 .
+drwxr-xr-x  15 runner  staff     480 Nov 29 00:46 ..
+-rw-r--r--   1 runner  staff  188236 Nov 29 00:46 바다.mov
+-rw-r--r--   1 runner  staff  140401 Nov 29 00:46 세로.mp4

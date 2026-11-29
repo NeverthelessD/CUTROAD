@@ -1,0 +1,2 @@
+47081cf886553f74d14d8f6b5c3914748668f05cc934ca241aff8cddeccb8540  /Users/runner/work/CUTROAD/CUTROAD/ci-out/CUTROAD-1.7.0.zip
+35d48923af0ee0cbf7a3ef172c07771bd1ca2c3d5bbd55d50df60e8f169d50de  /Users/runner/work/CUTROAD/CUTROAD/ci-out/CUTROAD-first-install.zip
